@@ -15,7 +15,10 @@ final class Monitor {
     private(set) var lastRefresh: Date?
     private(set) var isRefreshing = false
     /// Builds that finished since the user last opened the menu.
-    private(set) var unseen: [BuildRun] = []
+    /// The latest build that finished since the user last opened the menu, per pipeline and branch.
+    /// A newer result replaces an older one, so a fixed build turns the icon green again.
+    private(set) var unseenByLane: [String: BuildRun] = [:]
+    var unseen: [BuildRun] { Array(unseenByLane.values) }
     private(set) var spinnerFrame = 0
 
     private var known: [String: BuildState] = [:]
@@ -57,7 +60,10 @@ final class Monitor {
         }
     }
 
-    func markSeen() { if !unseen.isEmpty { unseen = [] } }
+    func markSeen() { if !unseenByLane.isEmpty { unseenByLane = [:] } }
+
+    /// One lane per source, pipeline (or workflow / status context) and branch.
+    static func lane(_ run: BuildRun) -> String { "\(run.sourceID)|\(run.pipeline)|\(run.branch ?? "")" }
 
     func refresh() async {
         guard !isRefreshing else { return }
@@ -111,7 +117,11 @@ final class Monitor {
         primed.formIntersection(live)
 
         if !finished.isEmpty {
-            unseen.append(contentsOf: finished)
+            for run in finished.sorted(by: { ($0.finished ?? $0.sortDate) < ($1.finished ?? $1.sortDate) }) {
+                let key = Self.lane(run)
+                if let old = unseenByLane[key], (old.finished ?? old.sortDate) > (run.finished ?? run.sortDate) { continue }
+                unseenByLane[key] = run
+            }
             notify(finished)
         }
         lastRefresh = Date()

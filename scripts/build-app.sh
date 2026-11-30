@@ -58,6 +58,7 @@ echo "Built $APP"
 if [[ "${1:-}" == "--install" ]]; then
   mkdir -p "$HOME/Applications"
   pkill -x CIBar 2>/dev/null || true
+  for _ in $(seq 1 50); do pgrep -x CIBar >/dev/null || break; sleep 0.1; done   # let it quit before relaunching
   rm -rf "$HOME/Applications/CIBar.app"
   cp -R "$APP" "$HOME/Applications/CIBar.app"
   open "$HOME/Applications/CIBar.app"
