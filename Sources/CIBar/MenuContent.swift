@@ -28,6 +28,7 @@ struct MenuContent: View {
             footer
         }
         .frame(width: 460)
+        .background(TopPin())
         .onAppear {
             monitor.markSeen()
             Task { await monitor.refresh() }
@@ -261,5 +262,39 @@ enum Format {
         let t = max(0, Int(end.timeIntervalSince(start)))
         if t >= 3600 { return String(format: "%dh %02dm", t / 3600, (t % 3600) / 60) }
         return String(format: "%dm %02ds", t / 60, t % 60)
+    }
+}
+
+/// Keeps the menu window hanging from the menu bar when its content gets shorter.
+/// AppKit keeps a window's bottom edge when it resizes, so "Show less" would leave a gap above it.
+private struct TopPin: NSViewRepresentable {
+    func makeNSView(context: Context) -> PinView { PinView() }
+    func updateNSView(_ nsView: PinView, context: Context) {}
+
+    final class PinView: NSView {
+        private var top: CGFloat?
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            guard let window else { return }
+            top = window.frame.maxY
+            let nc = NotificationCenter.default
+            observers.append(nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.top = self?.window?.frame.maxY }
+            })
+            observers.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.repin() }
+            })
+        }
+
+        private func repin() {
+            guard let window, let top, abs(window.frame.maxY - top) > 0.5 else { return }
+            window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
+        }
+
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     }
 }

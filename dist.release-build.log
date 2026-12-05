@@ -1,11 +1,21 @@
 Building for production...
-[Planning deferred tasks]
-[1 / 1]
-[6 / 12] CIBar-product
-[8 / 13] CIBar-product
-[10 / 13] CIBar-product
-[12 / 13] CIBar-product
+[3 / 9] CIBar-product
+[15 / 78]
+[24 / 78]
+[27 / 78]
+[32 / 78]
+[36 / 78]
+[40 / 78]
+[45 / 78]
+[50 / 78]
+[51 / 78]
+[65 / 78]
+[69 / 78]
+[71 / 78]
+[73 / 78] CIBar-product
+[75 / 78] CIBar-product
+[77 / 78] CIBar-product
 warning: The x86_64 architecture is deprecated for your deployment target (macOS 27.2). You should update your ARCHS build setting to remove the x86_64 architecture.
-Build complete! (5.02 secs)
+Build complete! (7.08 secs)
 dist/CIBar.app: replacing existing signature
 Built dist/CIBar.app
