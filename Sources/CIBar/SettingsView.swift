@@ -340,6 +340,7 @@ private struct RepoPicker: View {
 
 private struct UpdatesSection: View {
     @State private var automatic = Updater.shared.automatic
+    @State private var autoInstall = Updater.shared.autoInstall
 
     var body: some View {
         let updater = Updater.shared
@@ -347,17 +348,27 @@ private struct UpdatesSection: View {
             HStack {
                 Text("CIBar \(updater.currentVersion)")
                 Spacer()
-                if updater.checking { ProgressView().controlSize(.small) }
+                if updater.checking || updater.busy { ProgressView().controlSize(.small) }
                 Button("Check now") { Task { await updater.check() } }
-                    .disabled(updater.checking)
+                    .disabled(updater.checking || updater.busy)
             }
             if let update = updater.available {
                 HStack {
-                    Label("CIBar \(update.version) is available", systemImage: "arrow.down.circle.fill")
+                    Label(status(update, updater.phase), systemImage: "arrow.down.circle.fill")
                         .foregroundStyle(.blue)
                     Spacer()
                     Link("Release notes", destination: update.page).font(.caption)
-                    Button("Download") { updater.download() }.buttonStyle(.borderedProminent)
+                    if updater.installBlocker() == nil {
+                        Button("Install and relaunch") { Task { await updater.install() } }
+                            .buttonStyle(.borderedProminent).disabled(updater.busy)
+                    } else {
+                        Button("Download") { updater.download() }.buttonStyle(.borderedProminent)
+                    }
+                }
+                if case .failed(let why) = updater.phase {
+                    Text("Couldn't update: \(why)").font(.caption).foregroundStyle(.orange)
+                } else if let why = updater.installBlocker() {
+                    Text("Can't install it from here: \(why).").font(.caption).foregroundStyle(.secondary)
                 }
             } else if let error = updater.lastError {
                 Text("Couldn't check: \(error)").font(.caption).foregroundStyle(.orange)
@@ -366,6 +377,19 @@ private struct UpdatesSection: View {
             }
             Toggle("Check for updates automatically", isOn: $automatic)
                 .onChange(of: automatic) { _, on in updater.automatic = on }
+            Toggle("Install updates automatically", isOn: $autoInstall)
+                .onChange(of: autoInstall) { _, on in updater.autoInstall = on }
+                .disabled(!automatic)
+            Text("Updates are downloaded from GitHub and installed only if Apple has notarised them and they're signed by the same developer as this copy. CIBar relaunches by itself.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func status(_ update: Updater.Release, _ phase: Updater.Phase) -> String {
+        switch phase {
+        case .downloading: "Downloading CIBar \(update.version)…"
+        case .installing: "Installing CIBar \(update.version)…"
+        default: "CIBar \(update.version) is available"
         }
     }
 }

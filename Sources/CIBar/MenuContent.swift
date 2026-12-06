@@ -6,6 +6,7 @@ struct MenuContent: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.openWindow) private var openWindow
     @State private var expanded: Set<UUID> = []
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,7 +29,8 @@ struct MenuContent: View {
             footer
         }
         .frame(width: 460)
-        .background(TopPin())
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        .background(FitWindow(height: contentHeight))
         .onAppear {
             monitor.markSeen()
             Task { await monitor.refresh() }
@@ -100,12 +102,32 @@ struct MenuContent: View {
     private var footer: some View {
         VStack(spacing: 0) {
             if let update = Updater.shared.available {
+                let updater = Updater.shared
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue)
-                    Text("CIBar \(update.version) is available").font(.caption.weight(.medium))
-                    Spacer()
-                    Button("Download") { Updater.shared.download() }
-                        .buttonStyle(.link).font(.caption)
+                    switch updater.phase {
+                    case .downloading:
+                        Text("Downloading CIBar \(update.version)…").font(.caption.weight(.medium))
+                        Spacer()
+                        ProgressView().controlSize(.mini)
+                    case .installing:
+                        Text("Installing CIBar \(update.version)…").font(.caption.weight(.medium))
+                        Spacer()
+                        ProgressView().controlSize(.mini)
+                    case .failed(let why):
+                        Text("Couldn't update: \(why)").font(.caption).lineLimit(1).truncationMode(.tail).help(why)
+                        Spacer()
+                        Button("Download") { updater.download() }.buttonStyle(.link).font(.caption)
+                    case .idle:
+                        Text("CIBar \(update.version) is available").font(.caption.weight(.medium))
+                        Spacer()
+                        if updater.installBlocker() == nil {
+                            Button("Install and relaunch") { Task { await updater.install() } }
+                                .buttonStyle(.link).font(.caption)
+                        } else {
+                            Button("Download") { updater.download() }.buttonStyle(.link).font(.caption)
+                        }
+                    }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(Color.blue.opacity(0.08))
@@ -265,36 +287,29 @@ enum Format {
     }
 }
 
-/// Keeps the menu window hanging from the menu bar when its content gets shorter.
-/// AppKit keeps a window's bottom edge when it resizes, so "Show less" would leave a gap above it.
-private struct TopPin: NSViewRepresentable {
-    func makeNSView(context: Context) -> PinView { PinView() }
-    func updateNSView(_ nsView: PinView, context: Context) {}
+/// Fits the menu window to its content, hanging from the menu bar.
+/// The menu bar window grows when its content grows but never shrinks, so after "Show less" the
+/// shorter content sat centred in a too-tall window, leaving a gap under the menu bar. This sets
+/// the window's height to the content's and keeps its top edge where it is.
+private struct FitWindow: NSViewRepresentable {
+    let height: CGFloat
+    func makeNSView(context: Context) -> FitView { FitView() }
+    func updateNSView(_ nsView: FitView, context: Context) { nsView.fit(height) }
 
-    final class PinView: NSView {
-        private var top: CGFloat?
-        private var observers: [NSObjectProtocol] = []
+    final class FitView: NSView {
+        private var wanted: CGFloat = 0
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); fit(wanted) }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            observers.forEach(NotificationCenter.default.removeObserver)
-            observers = []
-            guard let window else { return }
-            top = window.frame.maxY
-            let nc = NotificationCenter.default
-            observers.append(nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.top = self?.window?.frame.maxY }
-            })
-            observers.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.repin() }
-            })
+        func fit(_ height: CGFloat) {
+            wanted = height
+            guard height > 0 else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.window else { return }
+                let frame = window.frame
+                let target = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: frame.width, height: self.wanted)).height
+                guard abs(frame.height - target) > 0.5 else { return }
+                window.setFrame(NSRect(x: frame.minX, y: frame.maxY - target, width: frame.width, height: target), display: true)
+            }
         }
-
-        private func repin() {
-            guard let window, let top, abs(window.frame.maxY - top) > 0.5 else { return }
-            window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
-        }
-
-        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     }
 }

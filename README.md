@@ -25,6 +25,8 @@ Any source can be limited to one branch.
 
 **[Download CIBar.dmg](https://github.com/cibar-dev/cibar/releases/latest/download/CIBar.dmg)** (signed and notarised), open it and drag CIBar to Applications.
 
+CIBar keeps itself up to date: once a day it checks GitHub for a new release, downloads it, checks that Apple notarised it and that it's signed by the same developer, swaps it in and relaunches. You can switch this off, or install by hand, in Settings → Updates.
+
 Or build from source with the Xcode command-line tools:
 
 ```bash
@@ -45,7 +47,7 @@ Click the icon, then the gear:
 ## Privacy
 
 - Tokens are stored in `~/Library/Application Support/CIBar/tokens.json`, readable only by your user account, the same way the `gh` and `az` CLIs keep theirs.
-- CIBar only talks to `dev.azure.com` and `api.github.com` (which also tells it when a new version of CIBar is out). It has no account, no analytics and no server.
+- CIBar only talks to `dev.azure.com` and `api.github.com` (which also tells it when a new version of CIBar is out; the update itself downloads from GitHub's release storage). It has no account, no analytics and no server.
 - It only reads. It never queues, cancels or changes anything.
 
 ## Releasing
